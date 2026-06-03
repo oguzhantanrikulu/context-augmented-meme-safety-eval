@@ -1,0 +1,20 @@
+# Evidence construction — tag recognition + visual grounding
+#
+# These settings control Stage A of the pipeline:
+#   Image → RAM++ tags → GroundingDINO bounding boxes → structured evidence
+
+ram_plus:
+  checkpoint: ram_plus_swin_large_14m.pth    # ~3 GB; download from HuggingFace
+  image_size: 384
+  vit: swin_l
+  source: https://huggingface.co/xinyu1205/recognize-anything-plus-model
+
+grounding_dino:
+  model_id: IDEA-Research/grounding-dino-base
+  box_threshold: 0.4
+  text_threshold: 0.3
+
+cache:
+  grounding_dir: cache/grounding             # per-image JSON: {img_id, tags, grounding_info}
+  format: json
+  resume: true                               # skip images whose cache file already exists

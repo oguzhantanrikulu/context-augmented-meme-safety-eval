@@ -1,0 +1,29 @@
+# Core dependencies
+torch>=2.0
+torchvision
+pillow
+numpy
+tqdm
+
+# CLIP / OpenCLIP
+transformers>=4.44,<4.50
+open_clip_torch
+huggingface_hub
+
+# Evidence layer
+# pip install git+https://github.com/xinyu1205/recognize-anything.git
+fairscale                         # required by RAM++ (undeclared dependency)
+
+# Evaluation
+scikit-learn
+pandas
+
+# Configuration
+pyyaml
+
+# Optional: Gemini API (Stage B online mode)
+# google-generativeai
+# google-cloud-aiplatform          # for Vertex AI Batch Prediction
+
+# Optional: experiment tracking
+# wandb

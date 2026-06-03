@@ -1,0 +1,76 @@
+# Evaluation and training configuration
+#
+# Defaults follow the TRACE paper setup (batch 64, effective 512 via
+# accumulation, lr 1e-4, 30 epochs). The dissertation grid explored
+# variants around these (e.g. 20-epoch runs, lr 5e-5 for PrideMM); the
+# single best runs are reported in examples/sample_predictions.csv.
+
+model:
+  backbone: openclip_xlmr_h14               # OpenCLIP XLM-RoBERTa-Large-ViT-H/14
+  pretrained: frozen_laion5b_s13b_b90k
+  projection_dim: 1024
+  fusion: cross_attn                         # cross-attention fusion of image + text
+
+  # Caption scorer MLP (5 Linear layers): in -> 1024 -> 1024 -> 1024 -> 512 -> 1
+  # LayerNorm + weight_norm on hidden layers; GELU activations.
+  caption_scorer:
+    hidden_dim: 1024
+    reduction_dim: 512
+    n_middle_layers: 2
+    output_dim: 1
+    activation: gelu
+    dropout: [0.5, 0.4, 0.3]   # first / middle / reduction layer
+
+training:
+  batch_size: 64
+  gradient_accumulation: 8                   # effective batch = 512
+  learning_rate: 1.0e-4
+  weight_decay: 0.01
+  epochs: 30
+  warmup_ratio: 0.1
+  seed: 121                                  # FHM default; HarMeme/PrideMM use 42
+
+loss:
+  classification: true                       # FocalLoss
+  focal_alpha: 0.25
+  focal_gamma: 2.0
+  label_smoothing: 0.1
+  relevance: true                            # caption-scorer relevance loss
+  contrastive: false
+
+metrics:
+  # Note: TRACE paper reports F1/Accuracy (omits AUROC by design).
+  # This dissertation extends with AUROC + AP for richer ranking evaluation.
+  primary: auroc
+  report:
+    - auroc
+    - avg_precision
+    - f1
+    - accuracy
+    - precision
+    - recall
+  threshold: auto                            # optimal F1 from precision-recall curve
+
+datasets:
+  fhm:
+    name: Facebook Hateful Memes
+    splits: [train, dev_seen, dev_unseen, test_seen, test_unseen]
+    train_split: train
+    val_split: dev_seen
+    test_split: test_seen
+    pos_rate: 0.375
+
+  harmeme:
+    name: HarMeme (Harm-C, COVID-19)
+    splits: [train, val, test]
+    pos_rate: 0.352
+    label_mapping:
+      somewhat_harmful: 1
+      very_harmful: 1
+      not_harmful: 0
+
+  pridemm:
+    name: PrideMM
+    splits: [train, val, test]
+    pos_rate: 0.490
+    label_col: hate

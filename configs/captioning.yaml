@@ -1,0 +1,57 @@
+# Caption generation — VLM-based meme description from grounded evidence
+#
+# Stage B (Gemini) and Stage C (InternVL) each produce one caption per image.
+# Together with the raw OCR text, this gives 3 candidates per meme:
+#   [0] OCR text   [1] InternVL caption   [2] Gemini caption
+
+# --- Prompt template (shared by both captioners) ---
+# Verbatim from TRACE paper Appendix A.1.
+# {grounding_block} is filled by grounding_schema.GroundingResult.to_prompt_block()
+prompt_template: |
+  You are an expert at describing images in detail. Below are objects and
+  regions detected in this meme image along with their bounding box
+  coordinates [x1, y1, x2, y2] and detection confidence scores:
+
+  {grounding_block}
+
+  Using this visual grounding information AND the image itself, provide a
+  single, comprehensive caption that:
+  1. Describes what you actually see in the image (people, objects, text,
+     symbols, expressions)
+  2. Notes the spatial relationships between detected objects
+  3. Captures any text overlaid on the image
+  4. Describes the apparent tone, intent, or message of the meme
+  5. Notes any cultural references, stereotypes, or potentially offensive
+     content if present
+
+  Provide your response as a single detailed caption starting with
+  "Caption:" (do not include any other headers or formatting).
+
+# --- Gemini (Stage B) ---
+gemini:
+  model: gemini-2.5-flash                    # paper uses 2.5 Flash (not 2.0-flash-exp)
+  method: vertex_batch                       # Vertex AI Batch Prediction
+  temperature: 0.0                           # deterministic
+  max_output_tokens: 1024
+  safety_settings: BLOCK_NONE               # note: Vertex still enforces PROHIBITED_CONTENT
+
+# --- InternVL (Stage C) ---
+internvl:
+  model: OpenGVLab/InternVL2_5-8B
+  do_sample: false                           # greedy decoding → deterministic output
+  max_new_tokens: 4096
+  torch_dtype: bfloat16
+
+# --- Caption selection ---
+selection:
+  strategy: scorer                           # scorer | cosine | fixed
+  # scorer: 5-layer MLP + Gumbel-Softmax (trained with relevance loss)
+  # cosine: pick caption closest to image in CLIP space (no extra params)
+  # fixed:  always pick index 2 (Gemini) — ablation baseline
+  gumbel_temperature: 0.1
+  gumbel_hard: true
+
+cache:
+  gemini_dir: cache/gemini
+  ivl_dir: cache/ivl
+  format: json

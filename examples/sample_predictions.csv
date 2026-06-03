@@ -1,0 +1,15 @@
+dataset,model,caption_mode,n_runs,auroc,avg_precision,f1
+harmeme,clip_vitl14,gemini,11,0.845,0.699,0.733
+harmeme,clip_vitl14,gemini_ivl,21,0.896,0.765,0.781
+harmeme,clip_vitl14,cosine_best,2,0.908,0.782,0.808
+harmeme,clip_vitl14,text,2,0.838,0.716,0.718
+harmeme,clip_vitl14,ivl,2,0.878,0.732,0.730
+harmeme,openclip_xlmr_h14,gemini_ivl,1,0.904,0.766,0.758
+harmeme,openclip_xlmr_h14,gemini,1,0.895,0.776,0.708
+harmeme,openclip_xlmr_h14,text,1,0.902,0.764,0.795
+harmeme,openclip_xlmr_h14,concat,1,0.905,0.767,0.764
+pridemm,clip_vitl14,gemini,11,0.746,0.723,0.673
+pridemm,clip_vitl14,gemini_ivl,10,0.806,0.790,0.692
+pridemm,clip_vitl14,cosine_best,2,0.814,0.794,0.711
+pridemm,openclip_xlmr_h14,gemini,1,0.811,0.807,0.748
+pridemm,openclip_xlmr_h14,text,1,0.794,0.791,0.699
