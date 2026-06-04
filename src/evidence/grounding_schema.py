@@ -41,7 +41,7 @@ class GroundingResult:
     def to_prompt_block(self) -> str:
         """Format grounding info as the structured prompt block fed to VLMs.
 
-        Follows the exact template in TRACE Appendix A.1.
+        Uses a grounding block format aligned with TRACE prompting.
         """
         if not self.grounding_info:
             return "No grounding information available."

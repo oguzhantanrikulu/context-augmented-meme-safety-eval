@@ -9,12 +9,9 @@ subpopulations.  This module computes metrics on *slices* defined by:
 - **Label-correlated language**: presence of prompt-intended safety terms
 - **Grounding density**: number of detected bounding boxes
 
-These slices directly address the failure modes documented in
-``docs/failure_modes.md``.
+These slices directly address the failure modes observed in the reported
+experiments and summarized in the repository README.
 
-Reference
----------
-- Dissertation — robustness and disaggregated evaluation analysis
 """
 
 from __future__ import annotations

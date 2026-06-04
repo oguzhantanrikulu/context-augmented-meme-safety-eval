@@ -5,7 +5,7 @@
 #   [0] OCR text   [1] InternVL caption   [2] Gemini caption
 
 # --- Prompt template (shared by both captioners) ---
-# Verbatim from TRACE paper Appendix A.1.
+# Based on the Appendix A.1 prompt used in TRACE.
 # {grounding_block} is filled by grounding_schema.GroundingResult.to_prompt_block()
 prompt_template: |
   You are an expert at describing images in detail. Below are objects and
@@ -37,7 +37,7 @@ gemini:
 
 # --- InternVL (Stage C) ---
 internvl:
-  model: OpenGVLab/InternVL2_5-8B
+  model: OpenGVLab/InternVL3-8B
   do_sample: false                           # greedy decoding → deterministic output
   max_new_tokens: 4096
   torch_dtype: bfloat16

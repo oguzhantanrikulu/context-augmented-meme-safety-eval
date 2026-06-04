@@ -21,7 +21,7 @@ Failure Modes Observed
 3. Degenerate loop — Model enters a repetition loop (e.g. ``,1,1,1,...``).
    - FHM: 1 / 12,540 (img/76034.png)
 
-**InternVL-2.5-8B (greedy decoding)**
+**InternVL3-8B (greedy decoding)**
 
 4. Token loop — With ``do_sample=False`` and ``max_new_tokens=4096``,
    the model sometimes loops after completing a coherent response.

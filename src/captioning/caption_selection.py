@@ -3,7 +3,7 @@ Caption selection — choosing the best caption candidate for classification.
 
 TRACE generates multiple caption candidates per meme image:
   [0] OCR / meme text  (always available)
-  [1] InternVL-2.5-8B  caption
+  [1] InternVL3-8B  caption
   [2] Gemini 2.5 Flash  caption
 
 At inference time one candidate must be selected.  Three strategies are

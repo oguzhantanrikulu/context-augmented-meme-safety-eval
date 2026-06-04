@@ -1,9 +1,8 @@
 # Evaluation and training configuration
 #
 # Defaults follow the TRACE paper setup (batch 64, effective 512 via
-# accumulation, lr 1e-4, 30 epochs). The dissertation grid explored
-# variants around these (e.g. 20-epoch runs, lr 5e-5 for PrideMM); the
-# single best runs are reported in examples/sample_predictions.csv.
+# accumulation, lr 1e-4, 30 epochs). The reported run grid explored
+# nearby variants (e.g. 20-epoch runs, lr 5e-5 for PrideMM).
 
 model:
   backbone: openclip_xlmr_h14               # OpenCLIP XLM-RoBERTa-Large-ViT-H/14
@@ -40,7 +39,7 @@ loss:
 
 metrics:
   # Note: TRACE paper reports F1/Accuracy (omits AUROC by design).
-  # This dissertation extends with AUROC + AP for richer ranking evaluation.
+  # This repo also reports AUROC + AP for richer ranking evaluation.
   primary: auroc
   report:
     - auroc
