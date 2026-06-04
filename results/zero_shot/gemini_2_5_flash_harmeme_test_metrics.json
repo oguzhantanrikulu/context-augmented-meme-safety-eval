@@ -1,0 +1,13 @@
+{
+  "accuracy": 0.635593220338983,
+  "f1": 0.32460732984293195,
+  "precision": 0.4626865671641791,
+  "recall": 0.25,
+  "auroc": 0.6603611500701262,
+  "ap": 0.4661130957401612,
+  "total_samples": 354,
+  "processed_samples": 354,
+  "failed_samples": 0,
+  "blocked_samples": 0,
+  "parse_errors": 0
+}
