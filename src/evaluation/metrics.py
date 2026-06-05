@@ -83,7 +83,10 @@ def compute_binary_metrics(
     if threshold is None:
         if len(np.unique(y_true)) > 1:
             prec_arr, rec_arr, thr_arr = precision_recall_curve(y_true, y_prob)
-            f1_arr = 2 * prec_arr * rec_arr / (prec_arr + rec_arr + 1e-10)
+            # sklearn returns one more precision/recall point than thresholds.
+            # Threshold t_i corresponds to precision/recall at index i, not the
+            # final sentinel point with recall=0.
+            f1_arr = 2 * prec_arr[:-1] * rec_arr[:-1] / (prec_arr[:-1] + rec_arr[:-1] + 1e-10)
             threshold = float(thr_arr[np.argmax(f1_arr)])
         else:
             threshold = 0.5
@@ -108,5 +111,5 @@ def find_best_threshold(y_true: np.ndarray, y_prob: np.ndarray) -> float:
     from sklearn.metrics import precision_recall_curve
 
     prec, rec, thresholds = precision_recall_curve(y_true, y_prob)
-    f1 = 2 * prec * rec / (prec + rec + 1e-10)
+    f1 = 2 * prec[:-1] * rec[:-1] / (prec[:-1] + rec[:-1] + 1e-10)
     return float(thresholds[np.argmax(f1)])

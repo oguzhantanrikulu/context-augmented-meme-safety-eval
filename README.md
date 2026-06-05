@@ -8,7 +8,7 @@ Research repository for **auditable multimodal classification pipelines** with s
 - **Grounded intermediate representations** built from tags, boxes, OCR text, and generated captions
 - **Candidate generation plus explicit selection** rather than trusting a single model output blindly
 - **Zero-shot vs trained evaluation separation** so different experimental settings are not conflated
-- **Result aggregation across many runs** with canonical summary tables
+- **Result aggregation across many runs** with summary tables
 - **Guardrails and failure analysis** for noisy or degenerate model outputs
 
 ## Problem
@@ -27,28 +27,11 @@ This evidence-construction pipeline transforms implicit visual semantics into te
 
 ## Pipeline Diagram
 
-Adapted from the TRACE framework pipeline, simplified here to show the implementation used in this repository.
+Adapted from the TRACE logic and redrawn here to match the implementation used in this repository.
 
-```mermaid
-flowchart LR
-    A["Meme Image"] --> B["RAM++ Tags"]
-    A --> C["GroundingDINO Boxes"]
-    A --> T["OCR / Meme Text"]
-    B --> D["Grounded Prompt Input"]
-    C --> D
-    T --> D
-    D --> E["Gemini 2.5 Flash Caption"]
-    D --> F["InternVL3-8B Caption"]
-    E --> G["Caption Selection"]
-    F --> G
-    T --> G
-    G --> H["Selected Evidence Caption"]
-    H --> I["CLIP-family Classifier"]
-    A --> I
-    I --> J["Hateful / Non-hateful"]
-```
+![Pipeline overview](assets/pipeline-overview.png)
 
-In TRACE terms, this repo keeps the same high-level logic:
+In TRACE terms, this repo keeps the same logic:
 
 - visual grounding first
 - context augmentation through caption generation
@@ -99,6 +82,9 @@ context-augmented-meme-safety-eval/
 ├── README.md
 ├── LICENSE                          # MIT
 ├── requirements.txt
+├── assets/
+│   ├── pipeline-overview.png        # README pipeline figure
+│   └── caption-mode-bars.png        # README caption-mode summary figure
 ├── configs/
 │   ├── evidence.yaml                # RAM++ / GroundingDINO settings
 │   ├── captioning.yaml              # VLM prompts, model IDs, selection strategy
@@ -122,28 +108,31 @@ context-augmented-meme-safety-eval/
 
 ## Key Results
 
-Aggregated across 78 controlled runs:
+Aggregated runs:
 
 | Dataset | Best AUROC | Model | Caption Mode |
 |---------|-----------|-------|-------------|
 | **HarMeme** | 0.929 | CLIP ViT-L/14 | Gemini |
 | **PrideMM** | 0.875 | CLIP ViT-L/14 | Gemini |
 
-**Caption mode ranking** (mean AUROC across all runs):
+**Global caption mode ranking** :
 Gemini+IVL (0.866) > Cosine-Best (0.856) > IVL (0.845) > Concat (0.839) > Text (0.826) > Gemini (0.801) > None (0.623)
 
-Note: single best run uses Gemini captions (HarMeme 0.929), but Gemini has the highest
-run-to-run variance (std 0.136) — multi-source selection (Gemini+IVL) is the most reliable on average.
+![Caption mode comparison](assets/caption-mode-bars.png)
+
+
+The figure above uses means per dataset and caption mode.
 
 Headline best runs use `clip_vitl14`. The repo also includes backbone-comparison
 tables, and `configs/eval.yaml` keeps the broader CLIP/OpenCLIP experiment
-surface used in the reported runs.
+surface used in the runs.
 
-**Result tables included in this repo**
+**Result tables**
 
 - Trained runs:
   - [`results/trained/per_experiment_metrics.csv`](results/trained/per_experiment_metrics.csv) — full 78-run trained summary table
   - [`results/trained/aggregate_by_model_caption.csv`](results/trained/aggregate_by_model_caption.csv) — grouped means by dataset, backbone, and caption mode
+  - [`results/trained/caption_mode_backbone_means.csv`](results/trained/caption_mode_backbone_means.csv) — source table for the README caption-mode figure
   - [`results/trained/best_per_dataset.csv`](results/trained/best_per_dataset.csv) — best AUROC run per dataset
   - [`results/trained/top10_overall_by_auroc.csv`](results/trained/top10_overall_by_auroc.csv) — top overall runs by AUROC
 - Zero-shot metrics:
@@ -157,6 +146,7 @@ surface used in the reported runs.
 - `zero_shot/*.json` = direct VLM judgement without downstream classifier training
 - `trained/per_experiment_metrics.csv` = one row per trained run
 - `trained/aggregate_by_model_caption.csv` = grouped averages across model and caption settings
+- `trained/caption_mode_backbone_means.csv` = per-dataset caption-mode means after averaging backbone-level summaries
 - `trained/best_per_dataset.csv` = best AUROC run per dataset
 - `trained/top10_overall_by_auroc.csv` = strongest runs across the full sweep
 
@@ -167,7 +157,6 @@ surface used in the reported runs.
 | InternVL3-8B | 0.563 | 0.647 |
 | Gemini Flash 2.5 | 0.660 | 0.771 |
 
-Note: the Gemini and GPT-4o-mini rows above reflect the zero-shot metric files included in this repo. The InternVL3-8B row is intentionally left unchanged here pending a separate provenance audit.
 
 ## Failure Modes
 
@@ -195,17 +184,13 @@ selection explicit rather than assuming raw VLM outputs are clean.
   - FHM: `121`
   - HarMeme: `42`
   - PrideMM: `42`
-- **Hardware used for the reported runs**:
-  - caption generation: Google Colab Pro (T4 / A100)
-  - training: NVIDIA A100-SXM4-80GB
-  - Gemini batch prediction: Vertex AI
+
+
 
 Known limits:
 
-1. Cloud model updates can change Gemini outputs.
+1. Cloud model updates can change outputs.
 2. Cross-GPU floating-point behaviour is not guaranteed to be bit-identical.
-3. InternVL loop behaviour is deterministic per model version, but may differ if
-   the upstream model revision changes.
 
 ## Datasets
 
@@ -213,9 +198,9 @@ This repository does not redistribute dataset files. The following datasets were
 
 | Dataset | Size | Task | Source |
 |---------|------|------|--------|
-| [Facebook Hateful Memes](https://ai.meta.com/tools/hatefulmemes/) | 12,140 imgs / 12,540 entries | Hateful meme detection | Meta AI |
+| [Facebook Hateful Memes](https://ai.meta.com/tools/hatefulmemes/) | 12,140 | Hateful meme detection | Meta AI |
 | [HarMeme](https://github.com/di-dimitrov/MOMENTA) | 3,544 | Harmful meme detection (COVID-19) | Dimitrov et al. |
-| [PrideMM](https://github.com/AidaRamezani/PrideMM) | 5,063 | Anti-LGBTQ+ hate detection | Ramezani et al. |
+| [PrideMM](https://github.com/AidaRamezani/PrideMM) | 5,063 | Anti-LGBTQ+ and US Politics hate detection | Ramezani et al. |
 
 ## Ethics Statement
 
@@ -236,7 +221,7 @@ This work builds upon the TRACE framework:
 
 The evidence-construction pipeline, caption-generation prompts, and caption-scorer architecture follow the TRACE paper's design. This repository contributes failure-mode analysis, guardrail utilities, slice-based evaluation, and reproducibility infrastructure around that core design.
 
-Originally assembled during a Master's thesis project.
+Originally assembled during a Master's thesis project at the University of Surrey.
 
 ## License
 

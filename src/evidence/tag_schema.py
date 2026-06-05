@@ -13,6 +13,7 @@ Reference
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import List
 
 import torch
@@ -70,7 +71,7 @@ def recognize_tags(
     """
     from ram import inference_ram as inference          # lazy import — heavy dependency
 
-    image_id = image_path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    image_id = Path(image_path).stem
     tensor = ram_transform(Image.open(image_path).convert("RGB")).unsqueeze(0).to(device)
 
     with torch.no_grad():

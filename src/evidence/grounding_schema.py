@@ -14,6 +14,7 @@ Reference
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Dict, List, Tuple
 
 import torch
@@ -107,8 +108,9 @@ def extract_grounding(
     GroundingResult
     """
     image = Image.open(image_path).convert("RGB")
-    filename = image_path.rsplit("/", 1)[-1]
-    image_id = filename.rsplit(".", 1)[0]
+    image_path_obj = Path(image_path)
+    filename = image_path_obj.name
+    image_id = image_path_obj.stem
 
     text_query = tags.lower().replace(" | ", ". ") + "." if tags else "no tags."
 
