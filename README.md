@@ -222,7 +222,3 @@ This work builds upon the TRACE framework:
 The evidence-construction pipeline, caption-generation prompts, and caption-scorer architecture follow the TRACE paper's design. This repository contributes failure-mode analysis, guardrail utilities, slice-based evaluation, and reproducibility infrastructure around that core design.
 
 Originally assembled during a Master's thesis project at the University of Surrey.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
