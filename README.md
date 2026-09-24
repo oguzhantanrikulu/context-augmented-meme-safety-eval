@@ -221,4 +221,8 @@ This work builds upon the TRACE framework:
 
 The evidence-construction pipeline, caption-generation prompts, and caption-scorer architecture follow the TRACE paper's design. This repository contributes failure-mode analysis, guardrail utilities, slice-based evaluation, and reproducibility infrastructure around that core design.
 
-Originally assembled during a Master's thesis project at the University of Surrey.
+Originally developed as part of my MSc Artificial Intelligence dissertation at the University of Surrey, supervised by Dr Diptesh Kanojia.
+
+## License
+
+Code is released under the [MIT License](LICENSE). Datasets are not redistributed; see the dataset table above for their original sources and terms.
