@@ -1,224 +1,84 @@
 # Context-Augmented Meme Safety Evaluation
 
-Research repository for **auditable multimodal classification pipelines** with staged evidence construction, caption selection, reproducible evaluation, and failure-aware analysis.
+A dissertation companion containing multimodal evidence-construction utilities, caption-selection helpers, evaluation code and an archive of **78 trained experiments** on harmful-meme classification. The work studies how generated context affects classification and where evaluation or caption-generation failures can mislead the interpretation.
 
-## What This Repository Demonstrates
+This public package contains selected components and summary results. It does **not** yet include the complete training driver, resolved per-run configurations, checkpoints or example-level predictions needed to reproduce the historical model results from a clean clone. The evaluation path below is executable independently of those missing research artefacts.
 
-- **Staged multimodal processing** instead of direct raw-input classification
-- **Grounded intermediate representations** built from tags, boxes, OCR text, and generated captions
-- **Candidate generation plus explicit selection** rather than trusting a single model output blindly
-- **Zero-shot vs trained evaluation separation** so different experimental settings are not conflated
-- **Result aggregation across many runs** with summary tables
-- **Guardrails and failure analysis** for noisy or degenerate model outputs
+## Research lineage and contribution
 
-## Problem
+The dissertation, *Multimodal Hate and Harmful Meme Detection via Context Construction*, used the supervisors' CAMU preprint, later published as [TRACE](https://arxiv.org/abs/2504.17902), as its main methodological reference. TRACE's authors are Girish A. Koushik, Helen Treharne, Aditya Joshi and Diptesh Kanojia.
 
-Zero-shot Vision-Language Models are usable but uneven on meme safety tasks. Hateful memes exploit the gap between visual content and overlaid text — the harm is multimodal and contextual, not visible in either modality alone. In the zero-shot results presented here, Gemini Flash 2.5 reaches AUROC 0.660 on HarMeme and 0.771 on PrideMM, while GPT-4o-mini is the most stable zero-shot baseline at AUROC 0.775 and 0.763 respectively.
+The evidence-construction design and caption-selection framework derive from that work. This repository packages the dissertation experiments, caption failure checks, evaluation utilities and cross-run analysis. It is not the paper authors' official implementation and does not claim authorship of TRACE. The [official repository](https://github.com/surrey-nlp/TRACE) and this experimental companion have different provenance and scope. Follow-up reproduction studies, functional audits and training-data-selection work require separate reviewed packages; they are not silently included in these 78 runs.
 
-## Core Idea
+## What is inspectable here
 
-Instead of classifying raw images, first construct **structured visual evidence** — then classify based on explicit descriptions of what the meme depicts:
+| Component | Available evidence | Boundary |
+| --- | --- | --- |
+| RAM++ / GroundingDINO wrappers | `src/evidence/` and configuration | External packages, weights and permitted input data required |
+| Caption selection | `src/captioning/caption_selection.py` | Selection helpers; no complete trained scorer/checkpoint |
+| Caption failure checks | `src/captioning/guardrails.py` | Heuristics, not evidence that a repaired caption is factually correct |
+| Binary and slice evaluation | `src/evaluation/`, `scripts/evaluate_predictions.py` | Executable on supplied score files; common fixed/calibrated threshold |
+| Archived experiment summaries | `results/trained/` and `results/zero_shot/` | Stored results; no fresh training claim |
+| Configurations | `configs/` | Historical design records; not a complete executable training recipe |
 
-```
-Image → RAM++ Tags → GroundingDINO Boxes → VLM Captions → Caption Selection → CLIP Classification
-```
+![Conceptual evidence-construction pipeline](assets/pipeline-overview.png)
 
-This evidence-construction pipeline transforms implicit visual semantics into text that CLIP-based classifiers can reason over, achieving AUROC 0.93 on HarMeme and 0.88 on PrideMM.
+The image illustrates the study design. A diagram node is not proof that its full execution path is bundled here.
 
-## Pipeline Diagram
+## Archived trained results
 
-Adapted from the TRACE logic and redrawn here to match the implementation used in this repository.
+The following rows are selected by AUROC from the public summary table. F1 is **positive-class F1 at the pre-specified 0.5 threshold**; it is not macro-F1 or test-optimized F1.
 
-![Pipeline overview](assets/pipeline-overview.png)
+| Dataset | Test examples | AUROC | F1 at 0.5 | Backbone | Caption mode |
+| --- | ---: | ---: | ---: | --- | --- |
+| HarMeme | 354 | 0.9288 | 0.7885 | CLIP ViT-L/14 | Gemini |
+| PrideMM | 507 | 0.8746 | 0.8023 | CLIP ViT-L/14 | Gemini |
 
-In TRACE terms, this repo keeps the same logic:
+These are best archived runs across a sweep. Selecting the best run by test AUROC introduces selection optimism; the numbers do not establish an independently confirmed improvement. Fixed decision thresholds do not remove that model-selection issue. The summary audit checks table consistency and cannot recompute AUROC without the original score rows.
 
-- visual grounding first
-- context augmentation through caption generation
-- explicit caption selection instead of using every caption blindly
-- downstream CLIP-family classification on the selected textual evidence
+- [Per-experiment trained metrics](results/trained/per_experiment_metrics.csv)
+- [Best archived AUROC rows](results/trained/best_per_dataset.csv)
+- [Grouped model/caption summaries](results/trained/aggregate_by_model_caption.csv)
+- [Caption-mode figure source](results/trained/caption_mode_backbone_means.csv)
+- [Zero-shot JSON artefacts](results/zero_shot/)
 
-This implementation adds the practical pieces that mattered in the reported
-experiments: caption guardrails, deterministic caching, zero-shot auditing, and
-cross-dataset result aggregation.
+Zero-shot judgments and trained classifiers are different experimental settings. Global caption-mode averages mix datasets, backbones and run configurations; they are descriptive aggregates, not controlled evidence that one caption mode causes better performance. Historical `best_f1` / `best_thr` columns are oracle-style diagnostic summaries unless a separate calibration source is documented. Do not report them as held-out fixed-protocol scores.
 
-## Evaluation Modes
+## Run lightweight checks
 
-The repository studies two different settings that should not be conflated:
+Python 3.12 is used by CI. No model downloads, GPU or cloud calls are needed:
 
-```mermaid
-flowchart TD
-    A["Meme Image + Meme Text"] --> B["Zero-shot VLM Judge"]
-    B --> C["Direct harmful / non-harmful output"]
-
-    A --> D["Evidence Construction"]
-    D --> E["Caption Selection"]
-    E --> F["CLIP-family Training / Evaluation"]
-    F --> G["Final harmful / non-harmful prediction"]
+```bash
+python -m pip install -r requirements-eval.txt
+python -m unittest discover -s tests -v
+python scripts/audit_summary_tables.py
 ```
 
-- **Zero-shot path**: a VLM directly judges the meme.
-- **Context-augmented path**: the system first builds grounded textual evidence,
-  then trains or evaluates a CLIP-family classifier on that selected evidence.
+The audit validates identities, metric ranges and the best-table selection against 78 stored rows. It does not rerun or authenticate the underlying experiments.
 
-This distinction matters because the reported results show that raw zero-shot
-capability is uneven, while evidence construction plus caption selection is what
-drives the strongest trained results.
+## Evaluate your own score export
 
-## Pipeline Overview
+Provide CSV columns `id,label,score`, with a unique sample ID, binary label and finite positive-class probability. The test file and optional calibration file must have disjoint IDs.
 
-| Stage | Component | What it does |
-|-------|-----------|-------------|
-| **A** | RAM++ + GroundingDINO | Extract semantic tags, localise as bounding boxes |
-| **B** | Gemini 2.5 Flash | Generate grounded caption (Vertex AI Batch) |
-| **C** | InternVL3-8B | Generate grounded caption (greedy decoding) |
-| **D** | Caption Scorer | Select best of 3 candidates via Gumbel-Softmax MLP |
-| **E** | CLIP-family Classifier | Binary classification with Focal Loss |
-
-## Repository Structure
-
-```
-context-augmented-meme-safety-eval/
-├── README.md
-├── LICENSE                          # MIT
-├── requirements.txt
-├── assets/
-│   ├── pipeline-overview.png        # README pipeline figure
-│   └── caption-mode-bars.png        # README caption-mode summary figure
-├── configs/
-│   ├── evidence.yaml                # RAM++ / GroundingDINO settings
-│   ├── captioning.yaml              # VLM prompts, model IDs, selection strategy
-│   └── eval.yaml                    # Training hyperparams, dataset configs
-├── src/
-│   ├── evidence/
-│   │   ├── tag_schema.py            # RAM++ tag extraction
-│   │   └── grounding_schema.py      # GroundingDINO bbox extraction
-│   ├── captioning/
-│   │   ├── caption_selection.py     # Gumbel-Softmax / cosine / fixed selection
-│   │   └── guardrails.py           # Failure detection and caption repair
-│   ├── evaluation/
-│   │   ├── metrics.py               # AUROC, AP, F1, optimal threshold
-│   │   └── slice_analysis.py        # Disaggregated evaluation by subgroup
-│   └── utils/
-│       └── hashing.py               # Deterministic caching, content hashing
-├── results/
-│   ├── trained/                     # Canonical trained-run summary tables
-│   └── zero_shot/                   # Zero-shot metric artifacts
+```bash
+python scripts/evaluate_predictions.py test.csv --threshold 0.5 --output runs/fixed/metrics.json
+python scripts/evaluate_predictions.py test.csv --calibration-csv validation.csv --output runs/calibrated/metrics.json
 ```
 
-## Key Results
+The default is 0.5. Calibration maximizes positive-class F1 **only on the calibration file**, then freezes that threshold for the test file. Outputs include input hashes, sample counts and protocol metadata. Existing destinations and the reference `results/` tree are protected. Different runs need different output paths.
 
-Aggregated runs:
+Slice analysis uses the same supplied threshold for every slice. Single-class AUROC is undefined and represented as JSON `null`, not a fictitious zero. Input validation rejects mismatched labels/scores, NaNs, non-binary labels and probabilities outside [0,1]. See [protocol and recovery requirements](docs/evaluation_protocol.md).
 
-| Dataset | Best AUROC | Model | Caption Mode |
-|---------|-----------|-------|-------------|
-| **HarMeme** | 0.929 | CLIP ViT-L/14 | Gemini |
-| **PrideMM** | 0.875 | CLIP ViT-L/14 | Gemini |
+## Reproducibility boundaries
 
-**Global caption mode ranking** :
-Gemini+IVL (0.866) > Cosine-Best (0.856) > IVL (0.845) > Concat (0.839) > Text (0.826) > Gemini (0.801) > None (0.623)
+Greedy decoding or temperature zero alone does not guarantee identical captions across model revisions, hardware or service updates. The legacy filename-stem cache key is deterministic but **not content-addressed** and may collide across datasets; use separate cache directories and a complete run manifest. The current JSON writer prevents partial files and supports concurrent last-writer-wins replacement, but it does not deduplicate expensive inference calls or enforce cache validity.
 
-![Caption mode comparison](assets/caption-mode-bars.png)
+Dataset fingerprints now use explicit field boundaries and a schema version. New fingerprints cannot be compared directly to the historical unversioned hash. No reference results were regenerated during this migration.
 
+## Data, safety and licensing
 
-The figure above uses means per dataset and caption mode.
+The repository does not distribute dataset images, raw prediction text or model weights. Obtain [HarMeme](https://github.com/di-dimitrov/MOMENTA), [PrideMM](https://github.com/AidaRamezani/PrideMM) and [Hateful Memes](https://ai.meta.com/tools/hatefulmemes/) through their source projects and observe their terms. Dataset totals alone do not define the particular manifest used in a run.
 
-Headline best runs use `clip_vitl14`. The repo also includes backbone-comparison
-tables, and `configs/eval.yaml` keeps the broader CLIP/OpenCLIP experiment
-surface used in the runs.
+Safety-blocked, empty, repetitive or OCR-copied captions must be counted explicitly. Skipping them can change the evaluated population. Label-correlated safety vocabulary also deserves a controlled ablation before interpreting a score increase. Heuristic guardrails do not establish truthfulness or deployment safety.
 
-**Result tables**
-
-- Trained runs:
-  - [`results/trained/per_experiment_metrics.csv`](results/trained/per_experiment_metrics.csv) — full 78-run trained summary table
-  - [`results/trained/aggregate_by_model_caption.csv`](results/trained/aggregate_by_model_caption.csv) — grouped means by dataset, backbone, and caption mode
-  - [`results/trained/caption_mode_backbone_means.csv`](results/trained/caption_mode_backbone_means.csv) — source table for the README caption-mode figure
-  - [`results/trained/best_per_dataset.csv`](results/trained/best_per_dataset.csv) — best AUROC run per dataset
-  - [`results/trained/top10_overall_by_auroc.csv`](results/trained/top10_overall_by_auroc.csv) — top overall runs by AUROC
-- Zero-shot metrics:
-  - [`results/zero_shot/gemini_2_5_flash_harmeme_test_metrics.json`](results/zero_shot/gemini_2_5_flash_harmeme_test_metrics.json)
-  - [`results/zero_shot/gemini_2_5_flash_pridemm_test_metrics.json`](results/zero_shot/gemini_2_5_flash_pridemm_test_metrics.json)
-  - [`results/zero_shot/gpt4o_mini_harmeme_test_metrics.json`](results/zero_shot/gpt4o_mini_harmeme_test_metrics.json)
-  - [`results/zero_shot/gpt4o_mini_pridemm_test_metrics.json`](results/zero_shot/gpt4o_mini_pridemm_test_metrics.json)
-
-**How to read the results**
-
-- `zero_shot/*.json` = direct VLM judgement without downstream classifier training
-- `trained/per_experiment_metrics.csv` = one row per trained run
-- `trained/aggregate_by_model_caption.csv` = grouped averages across model and caption settings
-- `trained/caption_mode_backbone_means.csv` = per-dataset caption-mode means after averaging backbone-level summaries
-- `trained/best_per_dataset.csv` = best AUROC run per dataset
-- `trained/top10_overall_by_auroc.csv` = strongest runs across the full sweep
-
-**Zero-shot baselines** for comparison:
-| Model | HarMeme AUROC | PrideMM AUROC |
-|-------|--------------|--------------|
-| GPT-4o-mini | 0.775 | 0.763 |
-| InternVL3-8B | 0.563 | 0.647 |
-| Gemini Flash 2.5 | 0.660 | 0.771 |
-
-
-## Failure Modes
-
-Observed caption-generation issues in the reported experiments:
-
-- **Vertex safety blocks** — Gemini may return empty output with `SAFETY` or `PROHIBITED_CONTENT`.
-- **STOP-but-empty** — Gemini may stop without returning caption text.
-- **Degenerate loops** — Gemini can occasionally fall into repetitive token output.
-- **Greedy-decoding loops** — InternVL3-8B can produce a valid caption and then continue into repetition.
-- **Text-copied placeholders** — missing captions can silently collapse back to OCR text if the merge path is not guarded.
-- **Label-correlated safety language** — captions may contain explicit safety vocabulary more often on positive examples because the prompt asks the model to mention offensive content when present.
-
-These are the main reasons the repo keeps caption guardrails and makes caption
-selection explicit rather than assuming raw VLM outputs are clean.
-
-## Reproducibility
-
-- **InternVL3-8B** uses greedy decoding (`do_sample=False`), so the same model,
-  prompt, and image produce deterministic outputs.
-- **Gemini 2.5 Flash** was run with temperature `0.0`, but cloud inference is
-  not strictly reproducible across service updates.
-- **Caching** is content-addressed by image id and stage output, so interrupted
-  runs can resume safely.
-- **Seeds** used in the reported experiments:
-  - FHM: `121`
-  - HarMeme: `42`
-  - PrideMM: `42`
-
-
-
-Known limits:
-
-1. Cloud model updates can change outputs.
-2. Cross-GPU floating-point behaviour is not guaranteed to be bit-identical.
-
-## Datasets
-
-This repository does not redistribute dataset files. The following datasets were used:
-
-| Dataset | Size | Task | Source |
-|---------|------|------|--------|
-| [Facebook Hateful Memes](https://ai.meta.com/tools/hatefulmemes/) | 12,140 | Hateful meme detection | Meta AI |
-| [HarMeme](https://github.com/di-dimitrov/MOMENTA) | 3,544 | Harmful meme detection (COVID-19) | Dimitrov et al. |
-| [PrideMM](https://github.com/AidaRamezani/PrideMM) | 5,063 | Anti-LGBTQ+ and US Politics hate detection | Ramezani et al. |
-
-## Ethics Statement
-
-This work studies harmful content detection and necessarily involves processing hateful memes. The repository:
-
-- **Does not redistribute** hateful meme images or datasets
-- **Public artifacts** are limited to code, configs, and summary result tables
-- **Caption guardrails** document real safety-filter behaviour to improve future systems
-- **Failure mode analysis** aims to make safety classifiers more robust, not to circumvent safety measures
-
-The goal is to advance automated detection of harmful content to make online spaces safer.
-
-## Attribution
-
-This work builds upon the TRACE framework:
-
-> Koushik, G. A., Treharne, H., Joshi, A., & Kanojia, D. "TRACE: Textual Relevance Augmentation and Contextual Encoding for Multimodal Hate Detection." *AAAI 2026*. arXiv:2504.17902
-
-The evidence-construction pipeline, caption-generation prompts, and caption-scorer architecture follow the TRACE paper's design. This repository contributes failure-mode analysis, guardrail utilities, slice-based evaluation, and reproducibility infrastructure around that core design.
-
-Originally assembled during a Master's thesis project at the University of Surrey.
+No repository-wide code license is presently established. See [attribution and licensing status](ATTRIBUTION_AND_LICENSE.md). A placeholder MIT reference in an earlier README was incorrect.

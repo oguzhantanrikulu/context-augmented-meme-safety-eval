@@ -23,7 +23,7 @@ from typing import Callable, Dict, List, Optional, Sequence
 
 import numpy as np
 
-from .metrics import BinaryMetrics, compute_binary_metrics
+from .metrics import BinaryMetrics, compute_binary_metrics, validate_binary_inputs
 
 
 # ---------------------------------------------------------------------------
@@ -112,6 +112,7 @@ def analyse_slices(
     y_prob: np.ndarray,
     slices: Optional[List[SliceSpec]] = None,
     min_slice_size: int = 20,
+    threshold: float = 0.5,
 ) -> List[SliceResult]:
     """Compute metrics on each slice.
 
@@ -125,22 +126,29 @@ def analyse_slices(
         If None, uses :func:`build_default_slices`.
     min_slice_size : int
         Slices smaller than this are reported but metrics are set to None.
+    threshold : float
+        One fixed or calibration-selected threshold reused for every slice.
 
     Returns
     -------
     list of SliceResult
     """
+    y_true, y_prob = validate_binary_inputs(y_true, y_prob)
+    if len(entries) != len(y_true):
+        raise ValueError("entries must align one-to-one with labels and scores")
+    if min_slice_size < 1:
+        raise ValueError("min_slice_size must be positive")
     if slices is None:
         slices = build_default_slices()
 
     results = []
     for spec in slices:
-        mask = np.array([spec.predicate(e) for e in entries])
+        mask = np.array([spec.predicate(e) for e in entries], dtype=bool)
         n = int(mask.sum())
         pos_rate = float(y_true[mask].mean()) if n > 0 else 0.0
 
-        if n >= min_slice_size and len(np.unique(y_true[mask])) > 1:
-            metrics = compute_binary_metrics(y_true[mask], y_prob[mask])
+        if n >= min_slice_size:
+            metrics = compute_binary_metrics(y_true[mask], y_prob[mask], threshold=threshold)
         else:
             metrics = None
 
@@ -161,9 +169,10 @@ def format_slice_table(results: List[SliceResult]) -> str:
     for r in results:
         if r.metrics:
             m = r.metrics
+            auc = "-" if m.auroc is None else f"{m.auroc:.4f}"
             lines.append(
                 f"| {r.name} | {r.n} | {r.pos_rate:.1%} | "
-                f"{m.auroc:.4f} | {m.avg_precision:.4f} | {m.f1:.4f} |"
+                f"{auc} | {m.avg_precision:.4f} | {m.f1:.4f} |"
             )
         else:
             lines.append(f"| {r.name} | {r.n} | {r.pos_rate:.1%} | - | - | - |")
