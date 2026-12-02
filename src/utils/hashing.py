@@ -1,16 +1,8 @@
-"""
-Reproducibility utilities — deterministic caching and atomic I/O.
+"""Cache naming, versioned fingerprints and atomic JSON I/O.
 
-The caption-generation pipeline processes thousands of images through
-expensive VLM inference.  Reproducibility requires:
-
-1. **Deterministic cache keys** — same image always maps to the same
-   cache path, enabling exact resume after interruption.
-2. **Atomic writes** — partial files from mid-write crashes are never
-   mistaken for complete results.
-3. **Greedy decoding verification** — InternVL with ``do_sample=False``
-   produces deterministic output; this module provides a hash-based
-   check to confirm caption reproducibility.
+Filename-stem keys are compatibility identifiers, not content hashes. Namespace
+caches by dataset/run and validate model/prompt/input provenance before reuse.
+Greedy decoding alone does not guarantee identical output across environments.
 """
 
 from __future__ import annotations
@@ -18,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tempfile
 from pathlib import Path
 from typing import Any, Optional
 
@@ -37,7 +30,7 @@ def image_cache_key(image_filename: str) -> str:
     >>> image_cache_key("covid_memes_18.png")
     'covid_memes_18'
     """
-    stem = Path(image_filename).stem
+    stem = Path(image_filename.replace("\\", "/")).stem
     # Handle nested paths like "img/08291.png"
     return stem
 
@@ -62,18 +55,28 @@ def atomic_write_json(path: str, payload: Any) -> None:
     Survives mid-write crashes — the caller never sees a partial file
     at ``path``.  This is the pattern used throughout the pipeline.
     """
-    tmp = path + ".tmp"
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(tmp, "w") as f:
-        json.dump(payload, f, ensure_ascii=False)
-    os.replace(tmp, path)
+    path = os.fspath(path)
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory,
+                                         prefix=".json-", suffix=".tmp", delete=False) as handle:
+            temporary = handle.name
+            json.dump(payload, handle, ensure_ascii=False, allow_nan=False)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary and os.path.exists(temporary):
+            os.unlink(temporary)
 
 
 def load_json(path: str) -> Any:
     """Load a JSON file, returning None if it doesn't exist."""
     if not os.path.exists(path):
         return None
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -84,9 +87,8 @@ def load_json(path: str) -> Any:
 def caption_hash(caption: str) -> str:
     """SHA-256 hash of a caption string (for reproducibility checks).
 
-    With greedy decoding (``do_sample=False``), the same model + prompt +
-    image must produce the same caption.  Hashing the output allows
-    verification across runs.
+    Hashing verifies output equality; greedy decoding alone does not guarantee
+    identical results across precision, kernels, devices or model revisions.
     """
     return hashlib.sha256(caption.encode("utf-8")).hexdigest()[:16]
 
@@ -98,8 +100,11 @@ def dataset_fingerprint(entries: list[dict], fields: tuple[str, ...] = ("img", "
     hex digest.  Useful for verifying that two copies of a canonical
     dataset are identical.
     """
-    h = hashlib.sha256()
-    for entry in sorted(entries, key=lambda e: e.get("img", "")):
-        for field in fields:
-            h.update(entry.get(field, "").encode("utf-8"))
-    return h.hexdigest()[:32]
+    # Encode field and record boundaries: ["ab", "c"] must differ from ["a", "bc"].
+    # Sorting serialised rows also makes duplicate-image records order independent.
+    rows = sorted(json.dumps([entry.get(field, "") for field in fields],
+                             ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+                  for entry in entries)
+    payload = json.dumps({"schema": 2, "fields": fields, "rows": rows},
+                         ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]

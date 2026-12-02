@@ -1,3 +1,4 @@
+# Historical design reference; no complete training driver consumes this file here.
 # Evaluation and training configuration
 #
 # Defaults follow the TRACE paper setup (batch 64, effective 512 via
@@ -48,7 +49,7 @@ metrics:
     - accuracy
     - precision
     - recall
-  threshold: auto                            # optimal F1 from precision-recall curve
+  threshold: 0.5                             # freeze before test; calibrate separately on validation
 
 datasets:
   fhm:

@@ -54,3 +54,6 @@ Thumbs.db
 
 # Google Drive files meta
 *.gsheet
+
+runs/
+.venv/
