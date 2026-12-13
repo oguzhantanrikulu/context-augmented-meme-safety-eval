@@ -1,8 +1,12 @@
 # Context-Augmented Meme Safety Evaluation
 
-A dissertation companion containing multimodal evidence-construction utilities, caption-selection helpers, evaluation code and an archive of **78 trained experiments** on harmful-meme classification. The work studies how generated context affects classification and where evaluation or caption-generation failures can mislead the interpretation.
+I studied how generated descriptions affect harmful-meme classification in my MSc dissertation at the University of Surrey. This repository contains evaluation code, caption-selection utilities and **78 archived result records**.
 
-This public package contains selected components and summary results. It does **not** yet include the complete training driver, resolved per-run configurations, checkpoints or example-level predictions needed to reproduce the historical model results from a clean clone. The evaluation path below is executable independently of those missing research artefacts.
+**How much work would a fixed threshold create?** If each positive prediction required one review, a threshold of 0.5 would exceed a hypothetical budget of 20% of the batch in **76 of 78 records**. A separate example shows how repeated reports can fill a queue while other incidents go unseen.
+
+[Reproduce the workload calculation](#review-load-at-a-fixed-threshold) · [Try the six-report example](#review-capacity-and-duplicate-reports) · [Run the tests](#run-lightweight-checks)
+
+The archived summaries support the checks below. Reproducing historical training would also require the training driver, per-run configurations, checkpoints and example-level predictions.
 
 ## Research lineage and contribution
 
@@ -68,6 +72,58 @@ python scripts/evaluate_predictions.py test.csv --calibration-csv validation.csv
 The default is 0.5. Calibration maximizes positive-class F1 **only on the calibration file**, then freezes that threshold for the test file. Outputs include input hashes, sample counts and protocol metadata. Existing destinations and the reference `results/` tree are protected. Different runs need different output paths.
 
 Slice analysis uses the same supplied threshold for every slice. Single-class AUROC is undefined and represented as JSON `null`, not a fictitious zero. Input validation rejects mismatched labels/scores, NaNs, non-binary labels and probabilities outside [0,1]. See [protocol and recovery requirements](docs/evaluation_protocol.md).
+
+## Review load at a fixed threshold
+
+Run `python scripts/audit_review_load.py` with Python 3.12. The script checks the
+[archived summary](results/trained/per_experiment_metrics.csv) against its checksum
+at `9ce2a33`. The budget is one slot for every five items, rounded down. A record
+exceeds capacity when the number of positive decisions is strictly above that budget.
+
+| Target and batch size | Records over capacity | Slots | Positive decisions |
+| --- | ---: | ---: | ---: |
+| HarMeme, 354 | 43 / 44 | 70 | 34–279 |
+| PrideMM, 507 | 30 / 30 | 101 | 112–372 |
+| HarMeme, 3,544 (cross-dataset) | 2 / 2 | 708 | 1,688–2,120 |
+| PrideMM, 5,063 (cross-dataset) | 1 / 2 | 1,012 | 463–1,430 |
+
+In the two highest-AUROC rows featured above, 188 and 264 items would be flagged.
+For unweighted binary metrics, prevalence gives the positive count. Recall gives
+true positives, and accuracy gives the sum of true positives and true negatives.
+The script checks integer counts, precision and F1 before reporting review loads.
+
+Excluding the four cross-dataset records leaves 73 of 74 over budget.
+These records share data, so the counts describe the archive. They cannot estimate the probability of overload in a new setting.
+Summary metrics cannot tell us which examples would enter a shorter queue or the
+recall at its cutoff. That requires example-level predictions and a tie policy.
+
+## Review capacity and duplicate reports
+
+How many different incidents reach a reviewer in four slots? Run the offline example:
+
+```bash
+python scripts/review_queue_demo.py
+python -m unittest discover -s tests -p 'test_review_queue.py'
+```
+
+Six synthetic reports represent three incidents and one irrelevant alert. Reports
+A, B and C concern the same incident, D and F each concern another incident, and E
+is irrelevant. The budget covers the first four reports.
+
+| Ordering | First four | Relevant reports | Distinct incidents | Irrelevant reports |
+| --- | --- | ---: | ---: | ---: |
+| Score alone | A B C D | 4 | 2 | 0 |
+| Defer repeated groups | A D E F | 3 | 3 | 1 |
+| Merge unrelated reports by mistake, then defer repeats | A E B C | 3 | 1 | 1 |
+
+Deferring repeats admits an irrelevant report but brings F forward. Grouping D and F
+with A by mistake postpones both beyond the budget. The same number of relevant
+reports can therefore cover either one incident or three.
+
+Only evaluation uses verified incident labels. The ranking uses scores and predicted
+groups. Deferred reports stay in the queue. The example measures review order.
+Estimating time to warning or the value of corroborating evidence would require
+additional data.
 
 ## Reproducibility boundaries
 
