@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Optional
 
@@ -49,6 +50,21 @@ def cache_path(cache_dir: str, image_filename: str, suffix: str = ".json") -> st
 # Atomic I/O
 # ---------------------------------------------------------------------------
 
+def _replace_json(temporary: str, path: str) -> None:
+    """Retry short Windows sharing conflicts without removing the old file."""
+    for delay in (0.005, 0.010, 0.020, 0.040, 0.080):
+        try:
+            os.replace(temporary, path)
+            return
+        except PermissionError as error:
+            # Windows can report either access denied or a sharing violation
+            # while another writer is finishing a replace on the same path.
+            if getattr(error, "winerror", None) not in (5, 32):
+                raise
+            time.sleep(delay)
+    os.replace(temporary, path)
+
+
 def atomic_write_json(path: str, payload: Any) -> None:
     """Write JSON atomically: tmp file then rename.
 
@@ -66,7 +82,7 @@ def atomic_write_json(path: str, payload: Any) -> None:
             json.dump(payload, handle, ensure_ascii=False, allow_nan=False)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        _replace_json(temporary, path)
     finally:
         if temporary and os.path.exists(temporary):
             os.unlink(temporary)

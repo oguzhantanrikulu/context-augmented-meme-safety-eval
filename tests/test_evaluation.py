@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -96,8 +97,43 @@ class ArtifactIntegrityTests(unittest.TestCase):
             payloads = [{'writer': i, 'text': 'ö'*100} for i in range(12)]
             with ThreadPoolExecutor(max_workers=4) as pool:
                 list(pool.map(lambda payload: atomic_write_json(path, payload), payloads))
-            self.assertIn(json.loads(path.read_text()), payloads)
+            self.assertIn(json.loads(path.read_text(encoding="utf-8")), payloads)
             self.assertEqual(list(Path(temp).glob('*.tmp')), [])
+
+    def test_transient_windows_conflict_retries_replace(self):
+        from src.utils.hashing import _replace_json
+        for code in (5, 32):
+            error = PermissionError("busy")
+            error.winerror = code
+            with self.subTest(code=code), patch(
+                "src.utils.hashing.os.replace", side_effect=[error, None]
+            ) as replace, patch("src.utils.hashing.time.sleep") as sleep:
+                _replace_json("temporary", "final")
+                self.assertEqual(replace.call_count, 2)
+                sleep.assert_called_once()
+
+    def test_persistent_conflict_preserves_destination_and_cleans_up(self):
+        error = PermissionError("locked")
+        error.winerror = 32
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "result.json"
+            atomic_write_json(path, {"previous": True})
+            with patch("src.utils.hashing.os.replace", side_effect=error) as replace, \
+                    patch("src.utils.hashing.time.sleep") as sleep:
+                with self.assertRaises(PermissionError):
+                    atomic_write_json(path, {"new": True})
+                self.assertEqual(replace.call_count, 6)
+                self.assertEqual(sleep.call_count, 5)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"previous": True})
+            self.assertEqual(list(Path(temp).glob("*.tmp")), [])
+
+    def test_unrelated_permission_error_propagates_immediately(self):
+        from src.utils.hashing import _replace_json
+        with patch("src.utils.hashing.os.replace", side_effect=PermissionError("denied")), \
+                patch("src.utils.hashing.time.sleep") as sleep:
+            with self.assertRaises(PermissionError):
+                _replace_json("temporary", "final")
+            sleep.assert_not_called()
 
     def test_invalid_json_does_not_replace_previous_artifact(self):
         with tempfile.TemporaryDirectory() as temp:
